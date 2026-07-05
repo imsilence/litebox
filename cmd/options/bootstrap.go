@@ -24,8 +24,8 @@ func (o *BootstrapOption) Validate() []error {
 	return nil
 }
 
-func (o *BootstrapOption) ToConfig(args []string) bootstrap.Config {
+func (o *BootstrapOption) ToConfig(args []string) (bootstrap.Config, error) {
 	return bootstrap.Config{
 		Verbose: o.Verbose,
-	}
+	}, nil
 }

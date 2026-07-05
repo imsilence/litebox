@@ -1,6 +1,7 @@
 package options
 
 import (
+	"os"
 	"time"
 
 	"github.com/containerd/cgroups/v3"
@@ -60,7 +61,8 @@ type RunOption struct {
 	RlimitSIGPending int64
 	RlimitStack      int64
 
-	Verbose bool
+	SeccompPolicyFile string
+	Verbose           bool
 }
 
 func NewRunOption() *RunOption {
@@ -116,6 +118,8 @@ func (o *RunOption) AddFlags(flagSet *pflag.FlagSet) {
 	fs.Int64VarP(&o.RlimitSIGPending, "rlimit_sigpending", "", 65535, "rlimit pending signals")
 	fs.Int64VarP(&o.RlimitStack, "rlimit_stack", "", 8192*1024, "rlimit stack size(bytes)")
 
+	fs.StringVarP(&o.SeccompPolicyFile, "seccomp_poilcy", "", "./etc/seccomp.yaml", "seccomp policy file")
+
 	fs.BoolVarP(&o.Verbose, "verbose", "v", false, "verbose")
 	flagSet.AddFlagSet(fs)
 }
@@ -124,7 +128,11 @@ func (o *RunOption) Validate() []error {
 	return nil
 }
 
-func (o *RunOption) ToConfig(args []string) runner.Config {
+func (o *RunOption) ToConfig(args []string) (runner.Config, error) {
+	seccompPolicy, err := o.loadSeccompPolicy()
+	if err != nil {
+		return runner.Config{}, err
+	}
 	return runner.Config{
 		Command: o.Command,
 		Args:    args,
@@ -173,6 +181,19 @@ func (o *RunOption) ToConfig(args []string) runner.Config {
 			SIGPending: value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitSIGPending),
 			Stack:      value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitStack),
 		},
-		Verbose: o.Verbose,
+		SeccompPolicy: seccompPolicy,
+		Verbose:       o.Verbose,
+	}, nil
+}
+
+func (o *RunOption) loadSeccompPolicy() (string, error) {
+	if o.SeccompPolicyFile == "" {
+		return "", nil
 	}
+	policy, err := os.ReadFile(o.SeccompPolicyFile)
+	if err != nil {
+		return "", err
+	}
+
+	return string(policy), nil
 }

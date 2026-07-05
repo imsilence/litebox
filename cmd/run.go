@@ -31,11 +31,14 @@ func NewRunCmd() *cobra.Command {
 				return fmt.Errorf("invalid run option: %w", errs[0])
 			}
 
-			config := opt.ToConfig(args)
+			config, err := opt.ToConfig(args)
+			if err != nil {
+				return fmt.Errorf("invalid run config: %w", err)
+			}
 			log.Debug("run config: %#v", config)
 			runner, err := config.Complete()
 			if err != nil {
-				return fmt.Errorf("invalid run config: %w", err)
+				return fmt.Errorf("failed create runner: %w", err)
 			}
 
 			ctx, cancelFunc := context.WithCancel(cmd.Context())

@@ -1,16 +1,19 @@
 package bootstrap
 
-import "litebox/pkg/sandbox/types"
+import (
+	"litebox/pkg/sandbox/types"
+)
 
 type Config struct {
 	Command string
 	Args    []string
 	WorkDir string
 
-	Namespaces types.Namespaces
-	OS         types.OS
-	Rlimit     types.Rlimit
-	Verbose    bool
+	Namespaces    types.Namespaces
+	OS            types.OS
+	Rlimit        types.Rlimit
+	SeccompPolicy string
+	Verbose       bool
 }
 
 func (c Config) Complete() (Bootstrap, error) {

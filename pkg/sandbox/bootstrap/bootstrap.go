@@ -9,6 +9,8 @@ import (
 	"os/exec"
 	"runtime"
 
+	"github.com/elastic/go-seccomp-bpf"
+	"github.com/elastic/go-ucfg/yaml"
 	"golang.org/x/sys/unix"
 
 	"litebox/pkg/constants"
@@ -66,8 +68,12 @@ func (r *bootstrap) RunUtil(ctx context.Context) error {
 			return fmt.Errorf("failed chdir, err: %w", err)
 		}
 	}
-	if err := r.applyRlimit(config); err != nil {
+	if err := r.applyRlimit(config.Rlimit); err != nil {
 		return fmt.Errorf("failed apply rlimit, err: %w", err)
+	}
+
+	if err := r.applySeccomp(config); err != nil {
+		return fmt.Errorf("failed apply seccomp, err: %w", err)
 	}
 
 	process.TraceSelf()
@@ -93,24 +99,24 @@ func (r *bootstrap) applyUTC(config Config) error {
 	return nil
 }
 
-func (r *bootstrap) applyRlimit(config Config) error {
+func (r *bootstrap) applyRlimit(limits types.Rlimit) error {
 	resources := map[int]int64{
-		unix.RLIMIT_AS:       config.Rlimit.AS,
-		unix.RLIMIT_MEMLOCK:  config.Rlimit.MemLock,
-		unix.RLIMIT_NOFILE:   config.Rlimit.NOFile,
-		unix.RLIMIT_NPROC:    config.Rlimit.NProc,
-		unix.RLIMIT_RSS:      config.Rlimit.RSS,
-		unix.RLIMIT_CORE:     config.Rlimit.Core,
-		unix.RLIMIT_CPU:      config.Rlimit.CPU,
-		unix.RLIMIT_DATA:     config.Rlimit.Data,
-		unix.RLIMIT_FSIZE:    config.Rlimit.FSize,
-		unix.RLIMIT_LOCKS:    config.Rlimit.Locks,
-		unix.RLIMIT_MSGQUEUE: config.Rlimit.MsgQueue,
-		//unix.RLIMIT_NICE:     config.Rlimit.Nice,
-		//unix.RLIMIT_RTPRIO: config.Rlimit.RTPrio,
-		unix.RLIMIT_RTTIME: config.Rlimit.RTTime,
-		//unix.RLIMIT_SIGPENDING: config.Rlimit.SIGPending,
-		unix.RLIMIT_STACK: config.Rlimit.Stack,
+		unix.RLIMIT_AS:       limits.AS,
+		unix.RLIMIT_MEMLOCK:  limits.MemLock,
+		unix.RLIMIT_NOFILE:   limits.NOFile,
+		unix.RLIMIT_NPROC:    limits.NProc,
+		unix.RLIMIT_RSS:      limits.RSS,
+		unix.RLIMIT_CORE:     limits.Core,
+		unix.RLIMIT_CPU:      limits.CPU,
+		unix.RLIMIT_DATA:     limits.Data,
+		unix.RLIMIT_FSIZE:    limits.FSize,
+		unix.RLIMIT_LOCKS:    limits.Locks,
+		unix.RLIMIT_MSGQUEUE: limits.MsgQueue,
+		//unix.RLIMIT_NICE:     limits.Nice,
+		//unix.RLIMIT_RTPRIO: limits.RTPrio,
+		unix.RLIMIT_RTTIME: limits.RTTime,
+		//unix.RLIMIT_SIGPENDING: limits.SIGPending,
+		unix.RLIMIT_STACK: limits.Stack,
 	}
 
 	var errs []error
@@ -130,4 +136,26 @@ func (r *bootstrap) applyResourceRlimit(resource int, value int64, name string) 
 		return fmt.Errorf("failed set %s, err: %v", name, err)
 	}
 	return nil
+}
+
+func (r *bootstrap) applySeccomp(config Config) error {
+	if config.SeccompPolicy == "" {
+		return nil
+	}
+	conf, err := yaml.NewConfig([]byte(config.SeccompPolicy))
+	if err != nil {
+		return fmt.Errorf("failed load seccomp policy file, err: %w", err)
+	}
+
+	var policy seccomp.Policy
+	if err = conf.Unpack(&policy); err != nil {
+		return fmt.Errorf("failed unmarshal seccomp policy file, err: %w", err)
+	}
+
+	filter := seccomp.Filter{
+		NoNewPrivs: true,
+		Flag:       seccomp.FilterFlagTSync,
+		Policy:     policy,
+	}
+	return seccomp.LoadFilter(filter)
 }

@@ -32,10 +32,13 @@ func NewBootstrapCommand() *cobra.Command {
 				return fmt.Errorf("invalid bootstrap option: %w", errs[0])
 			}
 
-			config := opt.ToConfig(args)
-			bootstrap, err := config.Complete()
+			config, err := opt.ToConfig(args)
 			if err != nil {
 				return fmt.Errorf("invalid bootstrap config: %w", err)
+			}
+			bootstrap, err := config.Complete()
+			if err != nil {
+				return fmt.Errorf("faile create bootstrap : %w", err)
 			}
 			ctx, cancelFunc := context.WithCancel(cmd.Context())
 			defer cancelFunc()
