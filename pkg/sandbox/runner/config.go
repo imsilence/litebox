@@ -14,6 +14,7 @@ type Config struct {
 	Args    []string
 	Timeout time.Duration
 
+	Rootfs  string
 	WorkDir string
 
 	Namespaces types.Namespaces
@@ -26,6 +27,7 @@ type Config struct {
 
 	SeccompPolicy  string
 	LandLockPolicy types.LandLockPolicy
+	Mounts         []types.Mount
 	Verbose        bool
 }
 

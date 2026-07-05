@@ -4,9 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/containerd/cgroups/v3"
+	"golang.org/x/sys/unix"
 
 	"litebox/pkg/sandbox/runner"
 	"litebox/pkg/sandbox/types"
@@ -19,6 +21,7 @@ type RunOption struct {
 	Command string
 	Timeout time.Duration
 
+	Rootfs  string
 	WorkDir string
 
 	DisableCloneNewAll    bool
@@ -65,7 +68,14 @@ type RunOption struct {
 
 	SeccompPolicyFile  string
 	LandlockPolicyFile string
-	Verbose            bool
+
+	Mounts           []string
+	ROMounts         []string
+	DisableMountProc bool
+	MountProcRW      bool
+	ProcDir          string
+
+	Verbose bool
 }
 
 func NewRunOption() *RunOption {
@@ -78,6 +88,7 @@ func (o *RunOption) AddFlags(flagSet *pflag.FlagSet) {
 	fs.StringVarP(&o.Command, "cmd", "c", "/bin/id", "command")
 	fs.DurationVarP(&o.Timeout, "timeout", "t", 5*time.Minute, "command timeout(0: no time limit )")
 
+	fs.StringVarP(&o.Rootfs, "rootfs", "r", "", "rootfs directory")
 	fs.StringVarP(&o.WorkDir, "workdir", "w", "/", "work directory")
 
 	fs.BoolVarP(&o.DisableCloneNewAll, "disable_clone_newall", "", false, "disable clone new all namespace")
@@ -124,6 +135,13 @@ func (o *RunOption) AddFlags(flagSet *pflag.FlagSet) {
 	fs.StringVarP(&o.SeccompPolicyFile, "seccomp_poilcy", "", "./etc/seccomp.yaml", "seccomp policy file")
 	fs.StringVarP(&o.LandlockPolicyFile, "landlock_policy", "", "./etc/landlock.json", "landlock policy file")
 
+	fs.StringSliceVarP(&o.Mounts, "mount", "m", nil, "mount dir(source:target:fstype:options)")
+	fs.StringSliceVarP(&o.ROMounts, "bindmount_ro", "", nil, "mount dir(source:target:fstype:options)")
+
+	fs.BoolVarP(&o.DisableMountProc, "disable_mount_proc", "", false, "disable mount process")
+	fs.BoolVarP(&o.MountProcRW, "mount_proc_rw", "", false, "mount process r/w mode")
+	fs.StringVarP(&o.ProcDir, "proc_dir", "", "/proc", "proc directory path")
+
 	fs.BoolVarP(&o.Verbose, "verbose", "v", false, "verbose")
 	flagSet.AddFlagSet(fs)
 }
@@ -141,10 +159,17 @@ func (o *RunOption) ToConfig(args []string) (runner.Config, error) {
 	if err != nil {
 		return runner.Config{}, fmt.Errorf("failed load landlock policy, err: %w", err)
 	}
+	mounts, err := o.parseMounts()
+	if err != nil {
+		return runner.Config{}, fmt.Errorf("failed parse mounts, err: %w", err)
+	}
+
 	return runner.Config{
 		Command: o.Command,
 		Args:    args,
 		Timeout: o.Timeout,
+
+		Rootfs:  o.Rootfs,
 		WorkDir: o.WorkDir,
 
 		Namespaces: types.Namespaces{
@@ -191,6 +216,7 @@ func (o *RunOption) ToConfig(args []string) (runner.Config, error) {
 		},
 		SeccompPolicy:  seccompPolicy,
 		LandLockPolicy: landlockPolicy,
+		Mounts:         mounts,
 		Verbose:        o.Verbose,
 	}, nil
 }
@@ -221,4 +247,64 @@ func (o *RunOption) loadLandlockPolicy() (types.LandLockPolicy, error) {
 	}
 
 	return policy, nil
+}
+
+func (o *RunOption) parseMounts() ([]types.Mount, error) {
+	var mounts []types.Mount
+	if !o.DisableMountProc {
+		mounts = append(mounts, types.NewProcMount(o.ProcDir, !o.MountProcRW))
+	}
+	for _, text := range o.Mounts {
+		mount, err := o.parseMountDir(text, false, "", "")
+		if err != nil {
+			return mounts, err
+		}
+		mounts = append(mounts, mount)
+	}
+	for _, text := range o.ROMounts {
+		mount, err := o.parseMountDir(text, true, "", "")
+		if err != nil {
+			return mounts, err
+		}
+		mounts = append(mounts, mount)
+	}
+	return mounts, nil
+}
+
+func (o *RunOption) parseMount(mount string, readOnly bool, defaultFsType string, defaultOpts string, flags uintptr) (types.Mount, error) {
+	seqs := strings.SplitN(mount, ":", 4)
+	if len(seqs) < 2 {
+		return types.Mount{}, fmt.Errorf("invalid mount format: %s", mount)
+	}
+	source := value.Index(seqs, 0, "")
+	target := value.Index(seqs, 1, "")
+	fstype := value.Index(seqs, 2, defaultFsType)
+	opts := value.Index(seqs, 3, defaultOpts)
+	return types.NewMount(source, target, fstype, flags, opts, readOnly), nil
+}
+
+func (o *RunOption) parseMountDir(mount string, readOnly bool, defaultFsType string, defaultOpts string) (types.Mount, error) {
+	seqs := strings.SplitN(mount, ":", 4)
+	if len(seqs) < 2 {
+		return types.Mount{}, fmt.Errorf("invalid mount format: %s", mount)
+	}
+	source := value.Index(seqs, 0, "")
+	target := value.Index(seqs, 1, "")
+	fstype := value.Index(seqs, 2, defaultFsType)
+	opts := value.Index(seqs, 3, defaultOpts)
+	flags := uintptr(unix.MS_BIND | unix.MS_REC)
+	return types.NewMount(source, target, fstype, flags, opts, readOnly), nil
+}
+
+func (o *RunOption) parseMountFile(mount string, readOnly bool, defaultFsType string, defaultOpts string) (types.Mount, error) {
+	seqs := strings.SplitN(mount, ":", 4)
+	if len(seqs) < 2 {
+		return types.Mount{}, fmt.Errorf("invalid mount format: %s", mount)
+	}
+	source := value.Index(seqs, 0, "")
+	target := value.Index(seqs, 1, "")
+	fstype := value.Index(seqs, 2, defaultFsType)
+	opts := value.Index(seqs, 3, defaultOpts)
+	flags := uintptr(unix.MS_REC)
+	return types.NewMount(source, target, fstype, flags, opts, readOnly), nil
 }

@@ -15,7 +15,7 @@ func NewRunCmd() *cobra.Command {
 	opt := options.NewRunOption()
 	command := &cobra.Command{
 		Use:          "run",
-		SilenceUsage: true,
+		SilenceUsage: false,
 		Short:        "lite sandbox run",
 		Long:         "lite sandbox run",
 		RunE: func(cmd *cobra.Command, args []string) error {

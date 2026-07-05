@@ -7,6 +7,8 @@ import (
 type Config struct {
 	Command string
 	Args    []string
+
+	Rootfs  string
 	WorkDir string
 
 	Namespaces     types.Namespaces
@@ -14,7 +16,10 @@ type Config struct {
 	Rlimit         types.Rlimit
 	SeccompPolicy  string
 	LandLockPolicy types.LandLockPolicy
-	Verbose        bool
+
+	Mounts []types.Mount
+
+	Verbose bool
 }
 
 func (c Config) Complete() (Bootstrap, error) {

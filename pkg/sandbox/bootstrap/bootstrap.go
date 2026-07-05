@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"runtime"
 
 	"github.com/elastic/go-seccomp-bpf"
@@ -61,14 +62,24 @@ func (r *bootstrap) RunUtil(ctx context.Context) error {
 		return fmt.Errorf("failed get cmd file, err: %w", err)
 	}
 
+	if err := r.setupMount(config); err != nil {
+		return fmt.Errorf("failed mount dirs, err: %w", err)
+	}
+
+	if err := r.pivotRoot(config); err != nil {
+		return fmt.Errorf("failed pivotRoot, err: %w", err)
+	}
+
 	if err := r.applyUTC(config); err != nil {
 		return fmt.Errorf("failed apply UTC config, err: %w", err)
 	}
+
 	if config.WorkDir != "" {
 		if err := os.Chdir(config.WorkDir); err != nil {
 			return fmt.Errorf("failed chdir, err: %w", err)
 		}
 	}
+
 	if err := r.applyRlimit(config.Rlimit); err != nil {
 		return fmt.Errorf("failed apply rlimit, err: %w", err)
 	}
@@ -77,9 +88,9 @@ func (r *bootstrap) RunUtil(ctx context.Context) error {
 		return fmt.Errorf("failed apply seccomp, err: %w", err)
 	}
 
-	if err := r.applyLandLock(config.LandLockPolicy); err != nil {
-		return fmt.Errorf("failed apply landlock, err: %w", err)
-	}
+	//if err := r.applyLandLock(config.LandLockPolicy); err != nil {
+	//	return fmt.Errorf("failed apply landlock, err: %w", err)
+	//}
 
 	process.TraceSelf()
 	err = unix.Exec(cmdFile, append([]string{config.Command}, config.Args...), os.Environ())
@@ -167,4 +178,78 @@ func (r *bootstrap) applySeccomp(seccompPolicy string) error {
 
 func (r *bootstrap) applyLandLock(policy types.LandLockPolicy) error {
 	return landlock.V6.Restrict(policy.ToRules()...)
+}
+
+func (r *bootstrap) pivotRoot(config Config) error {
+	if !config.Namespaces.CloneNewMnt || config.Rootfs == "" || config.Rootfs == "/" {
+		return nil
+	}
+	// 1. 把当前根的挂载传播改成 private, 防止泄漏到宿主机
+	if err := unix.Mount("", "/", "", unix.MS_REC|unix.MS_PRIVATE, ""); err != nil {
+		return fmt.Errorf("failed set private rootfs(oldroot), err: %w", err)
+	}
+
+	// 2. bind mount rootfs 到自身: 绕过new_root必须是独立挂载点
+	if err := unix.Mount(config.Rootfs, config.Rootfs, "", unix.MS_BIND|unix.MS_REC, ""); err != nil {
+		return fmt.Errorf("failed bind mount rootfs(newroot), root: %w", err)
+	}
+
+	// 3. 准备 put_old 目录(必须是 newroot 的子目录)
+	putOld := filepath.Join(config.Rootfs, ".pivot_root")
+	if err := os.MkdirAll(putOld, 0700); err != nil {
+		return fmt.Errorf("failed mkdir oldroot, err: %w", err)
+	}
+
+	// 4. 调用 pivot_root
+	if err := unix.PivotRoot(config.Rootfs, putOld); err != nil {
+		return fmt.Errorf("failed call pivot_root, err: %w", err)
+	}
+
+	// 5. 切工作目录到新根（pivot_root 不改变 cwd）
+	if err := os.Chdir("/"); err != nil {
+		return fmt.Errorf("failed chdir newroot, err: %w", err)
+	}
+
+	// 6. 卸掉旧根（现在挂在 /.pivot_root）
+	putOld = "/.pivot_root"
+	if err := unix.Unmount(putOld, unix.MNT_DETACH); err != nil {
+		return fmt.Errorf("failed umount oldroot, err: %w", err)
+	}
+	// 7. 清理空目录
+	return os.RemoveAll(putOld)
+}
+
+func (r *bootstrap) setupMount(config Config) error {
+	if !config.Namespaces.CloneNewMnt || config.Rootfs == "" || config.Rootfs == "/" {
+		return nil
+	}
+	for _, mount := range config.Mounts {
+		target := filepath.Join(config.Rootfs, mount.Target)
+		if err := os.MkdirAll(target, 0755); err != nil {
+			log.Error("failed mkdir: %s, err: %v", mount.Target, err)
+		} else {
+			log.Debug("mkdir: %s", target)
+		}
+
+		if mount.Flags&unix.MS_BIND != 0 {
+			if err := unix.Mount(mount.Source, target, mount.FsType, mount.Flags, mount.Opts); err != nil {
+				return fmt.Errorf("failed mount dir: %s, err: %w", mount.Target, err)
+			}
+			if mount.Readonly {
+				if err := unix.Mount(mount.Source, target, mount.FsType, unix.MS_REMOUNT|unix.MS_RDONLY|mount.Flags, mount.Opts); err != nil {
+					return fmt.Errorf("failed mount readonly dir: %s, err: %w", mount.Target, err)
+				}
+				log.Debug("mount readonly dir: %s", mount.Target)
+			} else {
+				log.Debug("mount dir: %s", mount.Target)
+			}
+		} else {
+			if err := unix.Mount(mount.Source, target, mount.FsType, mount.Flags, mount.Opts); err != nil {
+				return fmt.Errorf("failed mount file: %s, err: %w", mount.Target, err)
+			} else {
+				log.Debug("mount file: %s", mount.Target)
+			}
+		}
+	}
+	return nil
 }

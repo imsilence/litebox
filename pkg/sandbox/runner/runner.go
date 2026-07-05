@@ -144,6 +144,7 @@ func (r *runner) buildBootstrapConfig() bootstrap.Config {
 		Command: r.config.Command,
 		Args:    r.config.Args,
 
+		Rootfs:  r.config.Rootfs,
 		WorkDir: r.config.WorkDir,
 
 		Namespaces:     r.config.Namespaces,
@@ -151,6 +152,8 @@ func (r *runner) buildBootstrapConfig() bootstrap.Config {
 		Rlimit:         r.config.Rlimit,
 		SeccompPolicy:  r.config.SeccompPolicy,
 		LandLockPolicy: r.config.LandLockPolicy,
+
+		Mounts: r.config.Mounts,
 
 		Verbose: r.config.Verbose,
 	}

@@ -135,3 +135,47 @@ func (p LandLockPolicy) ToRules() []landlock.Rule {
 	}
 	return rules
 }
+
+type Mount struct {
+	Source string
+	Target string
+
+	FsType string
+	Flags  uintptr
+
+	Opts     string
+	Readonly bool
+}
+
+func NewMount(Source, Target, FsType string, Flags uintptr, Opts string, Readonly bool) Mount {
+	return Mount{
+		Source:   Source,
+		Target:   Target,
+		FsType:   FsType,
+		Flags:    Flags,
+		Opts:     Opts,
+		Readonly: Readonly,
+	}
+}
+
+func NewReadOnlyMount(Source, Target, FsType string, Flags uintptr) Mount {
+	return NewMount(Source, Target, FsType, Flags, "", true)
+}
+
+func NewTmpfsMount(Target string, Data string) Mount {
+	return NewMount("tmpfs", Target, "tmpfs", 0, "", false)
+}
+
+func NewProcMount(Target string, Readonly bool) Mount {
+	return NewMount("proc", Target, "proc", 0, "", Readonly)
+}
+
+func NewSysFsMount(Target string) Mount {
+	return NewMount("sysfs", Target, "sysfs", 0, "", false)
+}
+
+func NewOverlayFSMount(Target string) Mount {
+	// lowerdir=只读层, upperdir=可写层, workdir=工作目录
+	opts := "lowerdir=/layers/base,upperdir=/layers/upper,workdir=/layers/work"
+	return NewMount("overlayfs", Target, "overlayfs", 0, opts, false)
+}
