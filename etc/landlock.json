@@ -1,0 +1,8 @@
+{
+  "ro_dirs" : ["/"],
+  "rw_dirs" : [],
+  "ro_files" : [],
+  "rw_files" : [],
+  "bind_tcps" : [],
+  "connect_tcps" : []
+}

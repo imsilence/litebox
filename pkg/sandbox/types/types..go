@@ -3,6 +3,7 @@ package types
 import (
 	"syscall"
 
+	"github.com/landlock-lsm/go-landlock/landlock"
 	"golang.org/x/sys/unix"
 )
 
@@ -97,4 +98,40 @@ type Rlimit struct {
 
 func RlimitText(resource int) string {
 	return limits[resource]
+}
+
+type LandLockPolicy struct {
+	RODirs      []string `json:"ro_dirs"`
+	RWDirs      []string `json:"rw_dirs"`
+	ROFiles     []string `json:"ro_files"`
+	RWFiles     []string `json:"rw_files"`
+	BindTCPs    []uint16 `json:"bind_tcps"`
+	ConnectTCPs []uint16 `json:"connect_tcps"`
+}
+
+func (p LandLockPolicy) ToRules() []landlock.Rule {
+	var rules []landlock.Rule
+	if len(p.RODirs) != 0 {
+		rules = append(rules, landlock.RODirs(p.RODirs...))
+	}
+	if len(p.RWDirs) != 0 {
+		rules = append(rules, landlock.RWDirs(p.RWDirs...))
+	}
+	if len(p.ROFiles) != 0 {
+		rules = append(rules, landlock.ROFiles(p.ROFiles...))
+	}
+	if len(p.RWFiles) != 0 {
+		rules = append(rules, landlock.RWFiles(p.RWFiles...))
+	}
+	if len(p.BindTCPs) != 0 {
+		for _, port := range p.BindTCPs {
+			rules = append(rules, landlock.BindTCP(port))
+		}
+	}
+	if len(p.ConnectTCPs) != 0 {
+		for _, port := range p.ConnectTCPs {
+			rules = append(rules, landlock.ConnectTCP(port))
+		}
+	}
+	return rules
 }

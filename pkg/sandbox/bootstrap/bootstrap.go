@@ -11,6 +11,7 @@ import (
 
 	"github.com/elastic/go-seccomp-bpf"
 	"github.com/elastic/go-ucfg/yaml"
+	"github.com/landlock-lsm/go-landlock/landlock"
 	"golang.org/x/sys/unix"
 
 	"litebox/pkg/constants"
@@ -72,8 +73,12 @@ func (r *bootstrap) RunUtil(ctx context.Context) error {
 		return fmt.Errorf("failed apply rlimit, err: %w", err)
 	}
 
-	if err := r.applySeccomp(config); err != nil {
+	if err := r.applySeccomp(config.SeccompPolicy); err != nil {
 		return fmt.Errorf("failed apply seccomp, err: %w", err)
+	}
+
+	if err := r.applyLandLock(config.LandLockPolicy); err != nil {
+		return fmt.Errorf("failed apply landlock, err: %w", err)
 	}
 
 	process.TraceSelf()
@@ -138,11 +143,11 @@ func (r *bootstrap) applyResourceRlimit(resource int, value int64, name string) 
 	return nil
 }
 
-func (r *bootstrap) applySeccomp(config Config) error {
-	if config.SeccompPolicy == "" {
+func (r *bootstrap) applySeccomp(seccompPolicy string) error {
+	if seccompPolicy == "" {
 		return nil
 	}
-	conf, err := yaml.NewConfig([]byte(config.SeccompPolicy))
+	conf, err := yaml.NewConfig([]byte(seccompPolicy))
 	if err != nil {
 		return fmt.Errorf("failed load seccomp policy file, err: %w", err)
 	}
@@ -158,4 +163,8 @@ func (r *bootstrap) applySeccomp(config Config) error {
 		Policy:     policy,
 	}
 	return seccomp.LoadFilter(filter)
+}
+
+func (r *bootstrap) applyLandLock(policy types.LandLockPolicy) error {
+	return landlock.V6.Restrict(policy.ToRules()...)
 }

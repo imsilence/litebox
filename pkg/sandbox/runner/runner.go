@@ -146,10 +146,11 @@ func (r *runner) buildBootstrapConfig() bootstrap.Config {
 
 		WorkDir: r.config.WorkDir,
 
-		Namespaces:    r.config.Namespaces,
-		OS:            r.config.OS,
-		Rlimit:        r.config.Rlimit,
-		SeccompPolicy: r.config.SeccompPolicy,
+		Namespaces:     r.config.Namespaces,
+		OS:             r.config.OS,
+		Rlimit:         r.config.Rlimit,
+		SeccompPolicy:  r.config.SeccompPolicy,
+		LandLockPolicy: r.config.LandLockPolicy,
 
 		Verbose: r.config.Verbose,
 	}

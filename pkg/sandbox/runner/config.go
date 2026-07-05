@@ -24,8 +24,9 @@ type Config struct {
 
 	Rlimit types.Rlimit
 
-	SeccompPolicy string
-	Verbose       bool
+	SeccompPolicy  string
+	LandLockPolicy types.LandLockPolicy
+	Verbose        bool
 }
 
 func (c Config) Complete() (Runner, error) {

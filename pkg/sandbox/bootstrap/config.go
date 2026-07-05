@@ -9,11 +9,12 @@ type Config struct {
 	Args    []string
 	WorkDir string
 
-	Namespaces    types.Namespaces
-	OS            types.OS
-	Rlimit        types.Rlimit
-	SeccompPolicy string
-	Verbose       bool
+	Namespaces     types.Namespaces
+	OS             types.OS
+	Rlimit         types.Rlimit
+	SeccompPolicy  string
+	LandLockPolicy types.LandLockPolicy
+	Verbose        bool
 }
 
 func (c Config) Complete() (Bootstrap, error) {

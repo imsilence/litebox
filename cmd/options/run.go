@@ -1,6 +1,8 @@
 package options
 
 import (
+	"encoding/json"
+	"fmt"
 	"os"
 	"time"
 
@@ -61,8 +63,9 @@ type RunOption struct {
 	RlimitSIGPending int64
 	RlimitStack      int64
 
-	SeccompPolicyFile string
-	Verbose           bool
+	SeccompPolicyFile  string
+	LandlockPolicyFile string
+	Verbose            bool
 }
 
 func NewRunOption() *RunOption {
@@ -119,6 +122,7 @@ func (o *RunOption) AddFlags(flagSet *pflag.FlagSet) {
 	fs.Int64VarP(&o.RlimitStack, "rlimit_stack", "", 8192*1024, "rlimit stack size(bytes)")
 
 	fs.StringVarP(&o.SeccompPolicyFile, "seccomp_poilcy", "", "./etc/seccomp.yaml", "seccomp policy file")
+	fs.StringVarP(&o.LandlockPolicyFile, "landlock_policy", "", "./etc/landlock.json", "landlock policy file")
 
 	fs.BoolVarP(&o.Verbose, "verbose", "v", false, "verbose")
 	flagSet.AddFlagSet(fs)
@@ -131,7 +135,11 @@ func (o *RunOption) Validate() []error {
 func (o *RunOption) ToConfig(args []string) (runner.Config, error) {
 	seccompPolicy, err := o.loadSeccompPolicy()
 	if err != nil {
-		return runner.Config{}, err
+		return runner.Config{}, fmt.Errorf("failed load seccomp policy, err: %w", err)
+	}
+	landlockPolicy, err := o.loadLandlockPolicy()
+	if err != nil {
+		return runner.Config{}, fmt.Errorf("failed load landlock policy, err: %w", err)
 	}
 	return runner.Config{
 		Command: o.Command,
@@ -181,8 +189,9 @@ func (o *RunOption) ToConfig(args []string) (runner.Config, error) {
 			SIGPending: value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitSIGPending),
 			Stack:      value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitStack),
 		},
-		SeccompPolicy: seccompPolicy,
-		Verbose:       o.Verbose,
+		SeccompPolicy:  seccompPolicy,
+		LandLockPolicy: landlockPolicy,
+		Verbose:        o.Verbose,
 	}, nil
 }
 
@@ -192,8 +201,24 @@ func (o *RunOption) loadSeccompPolicy() (string, error) {
 	}
 	policy, err := os.ReadFile(o.SeccompPolicyFile)
 	if err != nil {
-		return "", err
+		return "", fmt.Errorf("failed read seccomp policy file, err: %v", err)
 	}
 
 	return string(policy), nil
+}
+
+func (o *RunOption) loadLandlockPolicy() (types.LandLockPolicy, error) {
+	var policy types.LandLockPolicy
+	if o.LandlockPolicyFile == "" {
+		return policy, nil
+	}
+	bytes, err := os.ReadFile(o.LandlockPolicyFile)
+	if err != nil {
+		return policy, fmt.Errorf("failed read landlock policy file, err: %v", err)
+	}
+	if err := json.Unmarshal(bytes, &policy); err != nil {
+		return policy, fmt.Errorf("failed unmarshall landlock policy, err: %w", err)
+	}
+
+	return policy, nil
 }

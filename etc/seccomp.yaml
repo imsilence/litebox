@@ -1,0 +1,19 @@
+default_action: allow
+syscalls:
+  - action: errno
+    names:
+      - connect
+      - accept
+      - sendto
+      - recvfrom
+      - sendmsg
+      - recvmsg
+      - bind
+      - listen
+  - action: errno
+    names_with_args:
+      - name: clone
+        arguments:
+          - argument: 0
+            operation: BitsNotSet
+            value: 0x10000000
