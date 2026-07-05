@@ -1,6 +1,15 @@
 package bootstrap
 
+import "litebox/pkg/sandbox/types"
+
 type Config struct {
+	Command string
+	Args    []string
+	WorkDir string
+
+	Namespaces types.Namespaces
+	OS         types.OS
+
 	Verbose bool
 }
 

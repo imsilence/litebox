@@ -14,10 +14,11 @@ import (
 func NewBootstrapCommand() *cobra.Command {
 	opt := options.NewBootstrapOption()
 	command := &cobra.Command{
-		Hidden: true,
-		Use:    "bootstrap",
-		Short:  "lite sandbox bootstrap",
-		Long:   "lite sandbox bootstrap",
+		Hidden:       true,
+		SilenceUsage: true,
+		Use:          "bootstrap",
+		Short:        "lite sandbox bootstrap",
+		Long:         "lite sandbox bootstrap",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if opt.Verbose {
 				log.SetLevel(log.LeveLDebug)

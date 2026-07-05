@@ -6,6 +6,7 @@ import (
 	"github.com/containerd/cgroups/v3"
 
 	"litebox/pkg/sandbox/runner"
+	"litebox/pkg/sandbox/types"
 
 	"github.com/spf13/pflag"
 )
@@ -37,6 +38,9 @@ type RunOption struct {
 
 	CgroupPidsMax int
 
+	Hostname   string
+	Domainname string
+
 	Verbose bool
 }
 
@@ -46,9 +50,12 @@ func NewRunOption() *RunOption {
 
 func (o *RunOption) AddFlags(flagSet *pflag.FlagSet) {
 	fs := pflag.NewFlagSet("run", pflag.ExitOnError)
+
 	fs.StringVarP(&o.Command, "cmd", "c", "/bin/id", "command")
 	fs.DurationVarP(&o.Timeout, "timeout", "t", 5*time.Minute, "command timeout(0: no time limit )")
+
 	fs.StringVarP(&o.WorkDir, "workdir", "w", "/", "work directory")
+
 	fs.BoolVarP(&o.DisableCloneNewAll, "disable_clone_newall", "", false, "disable clone new all namespace")
 	fs.BoolVarP(&o.DisableCloneNewCgroup, "disable_clone_newcgroup", "", false, "disable clone new cgroup namespace")
 	fs.BoolVarP(&o.DisableCloneNewIPC, "disable_clone_newipc", "", false, "disable clone new ipc namespace")
@@ -67,6 +74,9 @@ func (o *RunOption) AddFlags(flagSet *pflag.FlagSet) {
 	fs.IntVarP(&o.CgroupMemMax, "cgroup_mem_max", "", 50*1024*1024, "cgroup mem max(bytes)")
 	fs.IntVarP(&o.CgroupSwapMax, "cgroup_swap_max", "", 0, "cgroup swap max(bytes)")
 
+	fs.StringVarP(&o.Hostname, "hostname", "", "litebox", "hostname")
+	fs.StringVarP(&o.Domainname, "domainname", "", "litebox.com", "domainname")
+
 	fs.BoolVarP(&o.Verbose, "verbose", "v", false, "verbose")
 	flagSet.AddFlagSet(fs)
 }
@@ -83,7 +93,7 @@ func (o *RunOption) ToConfig(args []string) runner.Config {
 		Timeout: o.Timeout,
 		WorkDir: o.WorkDir,
 
-		Namespaces: runner.Namespaces{
+		Namespaces: types.Namespaces{
 			CloneNewCgroup: !o.DisableCloneNewAll && !o.DisableCloneNewCgroup,
 			CloneNewIPC:    !o.DisableCloneNewAll && !o.DisableCloneNewIPC,
 			CloneNewMnt:    !o.DisableCloneNewAll && !o.DisableCloneNewMnt,
@@ -102,6 +112,10 @@ func (o *RunOption) ToConfig(args []string) runner.Config {
 			MemMax:  o.CgroupMemMax,
 			SwapMax: o.CgroupSwapMax,
 			PidsMax: o.CgroupPidsMax,
+		},
+		OS: types.OS{
+			Hostname:   o.Hostname,
+			Domainname: o.Domainname,
 		},
 		Verbose: o.Verbose,
 	}

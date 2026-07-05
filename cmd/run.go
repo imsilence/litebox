@@ -14,9 +14,10 @@ import (
 func NewRunCmd() *cobra.Command {
 	opt := options.NewRunOption()
 	command := &cobra.Command{
-		Use:   "run",
-		Short: "lite sandbox run",
-		Long:  "lite sandbox run",
+		Use:          "run",
+		SilenceUsage: true,
+		Short:        "lite sandbox run",
+		Long:         "lite sandbox run",
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if opt.Verbose {
 				log.SetLevel(log.LeveLDebug)
