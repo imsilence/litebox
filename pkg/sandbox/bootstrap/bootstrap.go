@@ -2,6 +2,7 @@ package bootstrap
 
 import (
 	"context"
+	"time"
 )
 
 type Bootstrap interface {
@@ -19,5 +20,6 @@ func NewBootstrap(config Config) Bootstrap {
 }
 
 func (r *bootstrap) RunUtil(ctx context.Context) error {
+	time.Sleep(1 * time.Minute)
 	return nil
 }

@@ -3,6 +3,8 @@ package options
 import (
 	"time"
 
+	"github.com/containerd/cgroups/v3"
+
 	"litebox/pkg/sandbox/runner"
 
 	"github.com/spf13/pflag"
@@ -23,6 +25,17 @@ type RunOption struct {
 	DisableCloneNewTime   bool
 	DisableCloneNewUser   bool
 	DisableCloneNewUTC    bool
+
+	DetectCgroupV2  bool
+	UseCgroupV2     bool
+	CgroupCpuWeight int
+	CgroupCpuQuota  int
+	CgroupCpuPeriod int
+
+	CgroupMemMax  int
+	CgroupSwapMax int
+
+	CgroupPidsMax int
 
 	Verbose bool
 }
@@ -46,6 +59,14 @@ func (o *RunOption) AddFlags(flagSet *pflag.FlagSet) {
 	fs.BoolVarP(&o.DisableCloneNewUser, "disable_clone_newuser", "", false, "disable clone new user namespace")
 	fs.BoolVarP(&o.DisableCloneNewUTC, "disable_clone_newutc", "", false, "disable clone new utc namespace")
 
+	fs.BoolVarP(&o.DetectCgroupV2, "detect_cgroupv2", "", false, "detect cgroup v2")
+	fs.BoolVarP(&o.UseCgroupV2, "use_cgroupv2", "", false, "use cgroup v2")
+	fs.IntVarP(&o.CgroupCpuWeight, "cgroup_cpu_weight", "", 1000, "cgroup cpu weight")
+	fs.IntVarP(&o.CgroupCpuQuota, "cgroup_cpu_quota", "", 100000, "cgroup cpu weight(us)")
+	fs.IntVarP(&o.CgroupCpuPeriod, "cgroup_cpu_period", "", 100000, "cgroup cpu period(us)")
+	fs.IntVarP(&o.CgroupMemMax, "cgroup_mem_max", "", 50*1024*1024, "cgroup mem max(bytes)")
+	fs.IntVarP(&o.CgroupSwapMax, "cgroup_swap_max", "", 0, "cgroup swap max(bytes)")
+
 	fs.BoolVarP(&o.Verbose, "verbose", "v", false, "verbose")
 	flagSet.AddFlagSet(fs)
 }
@@ -55,21 +76,33 @@ func (o *RunOption) Validate() []error {
 }
 
 func (o *RunOption) ToConfig(args []string) runner.Config {
+
 	return runner.Config{
 		Command: o.Command,
 		Args:    args,
 		Timeout: o.Timeout,
 		WorkDir: o.WorkDir,
 
-		CloneNewCgroup: !o.DisableCloneNewAll && !o.DisableCloneNewCgroup,
-		CloneNewIPC:    !o.DisableCloneNewAll && !o.DisableCloneNewIPC,
-		CloneNewMnt:    !o.DisableCloneNewAll && !o.DisableCloneNewMnt,
-		CloneNewNet:    !o.DisableCloneNewAll && !o.DisableCloneNewMnt,
-		CloneNewPid:    !o.DisableCloneNewAll && !o.DisableCloneNewPid,
-		CloneNewTime:   !o.DisableCloneNewAll && !o.DisableCloneNewTime,
-		CloneNewUser:   !o.DisableCloneNewAll && !o.DisableCloneNewUser,
-		CloneNewUTC:    !o.DisableCloneNewAll && !o.DisableCloneNewUTC,
+		Namespaces: runner.Namespaces{
+			CloneNewCgroup: !o.DisableCloneNewAll && !o.DisableCloneNewCgroup,
+			CloneNewIPC:    !o.DisableCloneNewAll && !o.DisableCloneNewIPC,
+			CloneNewMnt:    !o.DisableCloneNewAll && !o.DisableCloneNewMnt,
+			CloneNewNet:    !o.DisableCloneNewAll && !o.DisableCloneNewMnt,
+			CloneNewPid:    !o.DisableCloneNewAll && !o.DisableCloneNewPid,
+			CloneNewTime:   !o.DisableCloneNewAll && !o.DisableCloneNewTime,
+			CloneNewUser:   !o.DisableCloneNewAll && !o.DisableCloneNewUser,
+			CloneNewUTC:    !o.DisableCloneNewAll && !o.DisableCloneNewUTC,
+		},
+		Cgroups: runner.Cgroups{
+			Enable:    o.DetectCgroupV2 && cgroups.Mode() == cgroups.Unified || o.UseCgroupV2,
+			CpuWeight: o.CgroupCpuWeight,
+			CpuQuota:  o.CgroupCpuQuota,
+			CpuPeriod: o.CgroupCpuPeriod,
 
+			MemMax:  o.CgroupMemMax,
+			SwapMax: o.CgroupSwapMax,
+			PidsMax: o.CgroupPidsMax,
+		},
 		Verbose: o.Verbose,
 	}
 }

@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"syscall"
 
+	"github.com/containerd/cgroups/v3/cgroup2"
+
 	"litebox/pkg/log"
 )
 
@@ -46,10 +48,16 @@ func (r *runner) bootstrap() (string, []string, error) {
 	return path, args, nil
 }
 
+func (r *runner) createCgroupManager(pid int) (*cgroup2.Manager, error) {
+	resources := r.config.Cgroups.ToResources()
+	return cgroup2.NewSystemd("/", fmt.Sprintf("litebox.%d.slice", pid), -1, resources)
+}
+
 func (r *runner) runBootstrap(ctx context.Context) error {
 	name, args, err := r.bootstrap()
 	if err != nil {
-		return fmt.Errorf("failed found bootstrap file: %w", err)
+		log.Error("failed get bootstrap command, err: %v", err)
+		return fmt.Errorf("failed get bootstrap command, err: %w", err)
 	}
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = []string{}
@@ -61,44 +69,40 @@ func (r *runner) runBootstrap(ctx context.Context) error {
 	cmd.SysProcAttr = &syscall.SysProcAttr{
 		Setpgid:    true,
 		Pdeathsig:  syscall.SIGKILL,
-		Cloneflags: r.cloneFlags(),
+		Cloneflags: r.config.Namespaces.ToCloneFlags(),
 	}
 	cmd.Cancel = func() error {
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
 	}
 
 	if err := cmd.Start(); err != nil {
-		return fmt.Errorf("failed start command: %w", err)
+		return fmt.Errorf("failed start boostrap command: %w", err)
 	}
-	log.Debug("start cmd pid: %d", cmd.Process.Pid)
-	return cmd.Wait()
-}
 
-func (r *runner) cloneFlags() uintptr {
-	var flags uintptr
-	if r.config.CloneNewCgroup {
-		flags |= syscall.CLONE_NEWCGROUP
+	if cmd.Process == nil {
+		return fmt.Errorf("failed start command, process is nil")
 	}
-	if r.config.CloneNewIPC {
-		flags |= syscall.CLONE_NEWIPC
+
+	log.Debug("bootstrap command started, pid: %d", cmd.Process.Pid)
+	if r.config.Cgroups.Enable {
+		manager, err := r.createCgroupManager(cmd.Process.Pid)
+		if err != nil {
+			log.Error("failed create cgroup manager, err: %v", err)
+			_ = cmd.Process.Kill()
+			return fmt.Errorf("failed create cgroup manager, err: %w", err)
+		}
+		defer func() {
+			_ = manager.DeleteSystemd()
+		}()
+
+		if err := manager.AddProc(uint64(cmd.Process.Pid)); err != nil {
+			log.Error("failed add process to cgroup manager, err: %v", err)
+			_ = cmd.Process.Kill()
+			return fmt.Errorf("failed add bootstrap command to cgroup, err: %w", err)
+		}
+		log.Debug("completed boostrap command cgroup config, pid: %d", cmd.Process.Pid)
 	}
-	if r.config.CloneNewMnt {
-		flags |= syscall.CLONE_NEWNS
-	}
-	if r.config.CloneNewNet {
-		flags |= syscall.CLONE_NEWNET
-	}
-	if r.config.CloneNewPid {
-		flags |= syscall.CLONE_NEWPID
-	}
-	if r.config.CloneNewTime {
-		flags |= syscall.CLONE_NEWTIME
-	}
-	if r.config.CloneNewUser {
-		flags |= syscall.CLONE_NEWUSER
-	}
-	if r.config.CloneNewUTC {
-		flags |= syscall.CLONE_NEWUTS
-	}
-	return flags
+	err = cmd.Wait()
+	log.Debug("bootstrap command finished, pid: %d, code: %d, stime: %#v, utime: %#v, usage: %#v", cmd.ProcessState.Pid(), cmd.ProcessState.ExitCode(), cmd.ProcessState.SystemTime(), cmd.ProcessState.UserTime(), cmd.ProcessState.SysUsage())
+	return err
 }
