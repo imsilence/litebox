@@ -1,6 +1,35 @@
 package types
 
-import "syscall"
+import (
+	"syscall"
+
+	"golang.org/x/sys/unix"
+)
+
+const (
+	Ulimit int64 = -1
+)
+
+var (
+	limits = map[int]string{
+		unix.RLIMIT_AS:         "Rlimit.AS",
+		unix.RLIMIT_MEMLOCK:    "Rlimit.MemLock",
+		unix.RLIMIT_NOFILE:     "Rlimit.NOFile",
+		unix.RLIMIT_NPROC:      "Rlimit.NProc",
+		unix.RLIMIT_RSS:        "Rlimit.RSS",
+		unix.RLIMIT_CORE:       "Rlimit.Core",
+		unix.RLIMIT_CPU:        "Rlimit.CPU",
+		unix.RLIMIT_DATA:       "Rlimit.Data",
+		unix.RLIMIT_FSIZE:      "Rlimit.FSize",
+		unix.RLIMIT_LOCKS:      "Rlimit.Locks",
+		unix.RLIMIT_MSGQUEUE:   "Rlimit.MsgQueue",
+		unix.RLIMIT_NICE:       "Rlimit.Nice",
+		unix.RLIMIT_RTPRIO:     "Rlimit.RTPrio",
+		unix.RLIMIT_RTTIME:     "Rlimit.RTTime",
+		unix.RLIMIT_SIGPENDING: "Rlimit.SIGPending",
+		unix.RLIMIT_STACK:      "Rlimit.Stack",
+	}
+)
 
 type OS struct {
 	Hostname   string
@@ -45,4 +74,27 @@ func (ns Namespaces) ToCloneFlags() uintptr {
 		flags |= syscall.CLONE_NEWUTS
 	}
 	return flags
+}
+
+type Rlimit struct {
+	AS         int64
+	MemLock    int64
+	NOFile     int64
+	NProc      int64
+	RSS        int64
+	Core       int64
+	CPU        int64
+	Data       int64
+	FSize      int64
+	Locks      int64
+	MsgQueue   int64
+	Nice       int64
+	RTPrio     int64
+	RTTime     int64
+	SIGPending int64
+	Stack      int64
+}
+
+func RlimitText(resource int) string {
+	return limits[resource]
 }

@@ -9,8 +9,8 @@ type Config struct {
 
 	Namespaces types.Namespaces
 	OS         types.OS
-
-	Verbose bool
+	Rlimit     types.Rlimit
+	Verbose    bool
 }
 
 func (c Config) Complete() (Bootstrap, error) {

@@ -90,7 +90,7 @@ func (r *runner) runBootstrap(ctx context.Context) (rtErr error) {
 		Setpgid:     true,
 		Pdeathsig:   syscall.SIGKILL,
 		Cloneflags:  r.config.Namespaces.ToCloneFlags(),
-		AmbientCaps: []uintptr{unix.CAP_SYS_ADMIN},
+		AmbientCaps: []uintptr{unix.CAP_SYS_ADMIN, unix.CAP_SYS_RESOURCE, unix.CAP_SYS_NICE},
 	}
 	cmd.Cancel = func() error {
 		return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
@@ -116,7 +116,6 @@ func (r *runner) runBootstrap(ctx context.Context) (rtErr error) {
 	if r.config.Cgroups.Enable {
 		manager, err := r.createCgroupManager(cmd.Process.Pid)
 		if err != nil {
-			log.Error("failed create cgroup manager, err: %v", err)
 			rtErr = fmt.Errorf("failed create cgroup manager, err: %w", err)
 			return
 		}
@@ -125,14 +124,12 @@ func (r *runner) runBootstrap(ctx context.Context) (rtErr error) {
 		}()
 
 		if err := manager.AddProc(uint64(cmd.Process.Pid)); err != nil {
-			log.Error("failed add process to cgroup manager, err: %v", err)
 			rtErr = fmt.Errorf("failed add bootstrap command to cgroup, err: %w", err)
 			return
 		}
 		log.Debug("completed boostrap command cgroup config, pid: %d", cmd.Process.Pid)
 	}
 	if err := io.WriteJson(socketPair.Left, r.buildBootstrapConfig()); err != nil {
-		log.Error("failed write bootstrap config, err: %v", err)
 		rtErr = fmt.Errorf("failed write bootstrap config, err: %w", err)
 		return
 	}
@@ -151,6 +148,7 @@ func (r *runner) buildBootstrapConfig() bootstrap.Config {
 
 		Namespaces: r.config.Namespaces,
 		OS:         r.config.OS,
+		Rlimit:     r.config.Rlimit,
 
 		Verbose: r.config.Verbose,
 	}

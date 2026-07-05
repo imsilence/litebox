@@ -14,11 +14,11 @@ var (
 	names = strings.Split("cgroup,ipc,mnt,net,pid,pid_for_children,time,time_for_children,user,uts", ",")
 )
 
-func NS(pid int) (Namespace, error) {
+func Pid(pid int) (Namespace, error) {
 	return ns(fmt.Sprintf("/proc/%d/ns", pid))
 }
 
-func SelfNS() (Namespace, error) {
+func Self() (Namespace, error) {
 	return ns("/proc/self/ns")
 }
 
@@ -64,5 +64,4 @@ func readNS(path string) (string, error) {
 		return "", nil
 	}
 	return link[pos+1 : len(link)-1], nil
-
 }

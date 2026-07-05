@@ -3,8 +3,11 @@ package process
 import (
 	"os"
 
+	"kernel.org/pub/linux/libs/security/libcap/cap"
+
 	"litebox/pkg/log"
 	"litebox/pkg/namespace"
+	"litebox/pkg/rlimit"
 )
 
 func TraceSelf() {
@@ -21,10 +24,16 @@ func TraceSelf() {
 	log.Debug("euid: %#v", os.Geteuid())
 	log.Debug("egid: %#v", os.Getegid())
 	log.Debug("env: %#v", os.Environ())
-	if ns, err := namespace.SelfNS(); err == nil {
+	if ns, err := namespace.Self(); err == nil {
 		log.Debug("namespace: %s", ns)
 	} else {
 		log.Debug("failed get namespace, err: %v", err)
 	}
+	if limit, err := rlimit.Current(); err == nil {
+		log.Debug("rlimit: %s", limit)
+	} else {
+		log.Debug("failed get rlimit, err: %v", err)
+	}
+	log.Debug("capability: %v", cap.GetProc())
 	log.Debug("===== end process trace =====")
 }

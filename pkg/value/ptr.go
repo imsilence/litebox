@@ -1,4 +1,4 @@
-package convert
+package value
 
 func Ptr[T any](value T) *T {
 	return &value

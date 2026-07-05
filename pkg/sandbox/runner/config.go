@@ -5,8 +5,8 @@ import (
 
 	"github.com/containerd/cgroups/v3/cgroup2"
 
-	"litebox/pkg/convert"
 	"litebox/pkg/sandbox/types"
+	"litebox/pkg/value"
 )
 
 type Config struct {
@@ -21,6 +21,8 @@ type Config struct {
 	Cgroups Cgroups
 
 	OS types.OS
+
+	Rlimit types.Rlimit
 
 	Verbose bool
 }
@@ -45,23 +47,23 @@ type Cgroups struct {
 func (c Cgroups) ToResources() *cgroup2.Resources {
 	cpu := &cgroup2.CPU{}
 	if c.CpuWeight > 0 {
-		cpu.Weight = convert.Ptr(uint64(c.CpuWeight))
+		cpu.Weight = value.Ptr(uint64(c.CpuWeight))
 	}
 	if c.CpuPeriod > 0 {
 		var quota *int64
 		if c.CpuQuota > 0 {
-			quota = convert.Ptr(int64(c.CpuQuota))
+			quota = value.Ptr(int64(c.CpuQuota))
 		}
-		cpu.Max = cgroup2.NewCPUMax(quota, convert.Ptr(uint64(c.CpuPeriod)))
+		cpu.Max = cgroup2.NewCPUMax(quota, value.Ptr(uint64(c.CpuPeriod)))
 	}
 
 	mem := &cgroup2.Memory{}
 	if c.MemMax > 0 {
-		mem.Max = convert.Ptr(int64(c.MemMax))
-		mem.High = convert.Ptr(int64(float64(c.MemMax) * 0.8))
+		mem.Max = value.Ptr(int64(c.MemMax))
+		mem.High = value.Ptr(int64(float64(c.MemMax) * 0.8))
 	}
 	if c.SwapMax >= 0 {
-		mem.Swap = convert.Ptr(int64(c.SwapMax))
+		mem.Swap = value.Ptr(int64(c.SwapMax))
 	}
 	pids := &cgroup2.Pids{}
 	if c.PidsMax > 0 {

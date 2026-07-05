@@ -7,6 +7,7 @@ import (
 
 	"litebox/pkg/sandbox/runner"
 	"litebox/pkg/sandbox/types"
+	"litebox/pkg/value"
 
 	"github.com/spf13/pflag"
 )
@@ -40,6 +41,24 @@ type RunOption struct {
 
 	Hostname   string
 	Domainname string
+
+	DisableRlimits   bool
+	RlimitAS         int64
+	RlimitMemLock    int64
+	RlimitNOFile     int64
+	RlimitNProc      int64
+	RlimitRSS        int64
+	RlimitCore       int64
+	RlimitCPU        int64
+	RlimitData       int64
+	RlimitFSize      int64
+	RlimitLocks      int64
+	RlimitMsgQueue   int64
+	RlimitNice       int64
+	RlimitRTPrio     int64
+	RlimitRTTime     int64
+	RlimitSIGPending int64
+	RlimitStack      int64
 
 	Verbose bool
 }
@@ -77,6 +96,26 @@ func (o *RunOption) AddFlags(flagSet *pflag.FlagSet) {
 	fs.StringVarP(&o.Hostname, "hostname", "", "litebox", "hostname")
 	fs.StringVarP(&o.Domainname, "domainname", "", "litebox.com", "domainname")
 
+	fs.BoolVarP(&o.DisableRlimits, "disable_rlimits", "", false, "disable rlimits")
+	fs.Int64VarP(&o.RlimitAS, "rlimit_as", "", 1024*1024*1024, "rlimit virtual memory(bytes)")
+	fs.Int64VarP(&o.RlimitMemLock, "rlimit_memlock", "", 65535*1024, "rlimit max locked memory(bytes)")
+	fs.Int64VarP(&o.RlimitNOFile, "rlimit_nofile", "", 64, "rlimit open files")
+	fs.Int64VarP(&o.RlimitNProc, "rlimit_nproc", "", 47583, "rlimit max user processes")
+	fs.Int64VarP(&o.RlimitRSS, "rlimit_rss", "", 1024*1024*1024, "rlimit max memory size(bytes)")
+	fs.Int64VarP(&o.RlimitCore, "rlimit_core", "", 0, "rlimit core file size(blocks)")
+
+	fs.Int64VarP(&o.RlimitCPU, "rlimit_cpu", "", 600, "rlimit cpu time(s)")
+	fs.Int64VarP(&o.RlimitData, "rlimit_data", "", -1, "rlimit data seg size(bytes)")
+
+	fs.Int64VarP(&o.RlimitFSize, "rlimit_fsize", "", -1, "rlimit file size(blocks)")
+	fs.Int64VarP(&o.RlimitLocks, "rlimit_locks", "", -1, "rlimit file locks")
+	fs.Int64VarP(&o.RlimitMsgQueue, "rlimit_msgqueue", "", 819200, "rlimit POSIX message queues(bytes)")
+	fs.Int64VarP(&o.RlimitNice, "rlimit_nice", "", 1, "rlimit scheduling priority")
+	fs.Int64VarP(&o.RlimitRTPrio, "rlimit_rtprio", "", 0, "rlimit real-time priority")
+	fs.Int64VarP(&o.RlimitRTTime, "rlimit_rttime", "", -1, "rlimit real-time non-blocking time(ms)")
+	fs.Int64VarP(&o.RlimitSIGPending, "rlimit_sigpending", "", 65535, "rlimit pending signals")
+	fs.Int64VarP(&o.RlimitStack, "rlimit_stack", "", 8192*1024, "rlimit stack size(bytes)")
+
 	fs.BoolVarP(&o.Verbose, "verbose", "v", false, "verbose")
 	flagSet.AddFlagSet(fs)
 }
@@ -86,7 +125,6 @@ func (o *RunOption) Validate() []error {
 }
 
 func (o *RunOption) ToConfig(args []string) runner.Config {
-
 	return runner.Config{
 		Command: o.Command,
 		Args:    args,
@@ -116,6 +154,24 @@ func (o *RunOption) ToConfig(args []string) runner.Config {
 		OS: types.OS{
 			Hostname:   o.Hostname,
 			Domainname: o.Domainname,
+		},
+		Rlimit: types.Rlimit{
+			AS:         value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitAS),
+			MemLock:    value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitMemLock),
+			NOFile:     value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitNOFile),
+			NProc:      value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitNProc),
+			RSS:        value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitRSS),
+			Core:       value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitCore),
+			CPU:        value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitCPU),
+			Data:       value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitData),
+			FSize:      value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitFSize),
+			Locks:      value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitLocks),
+			MsgQueue:   value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitMsgQueue),
+			Nice:       value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitNice),
+			RTPrio:     value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitRTPrio),
+			RTTime:     value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitRTTime),
+			SIGPending: value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitSIGPending),
+			Stack:      value.Ternary(o.DisableRlimits, types.Ulimit, o.RlimitStack),
 		},
 		Verbose: o.Verbose,
 	}
